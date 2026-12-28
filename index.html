@@ -1352,6 +1352,18 @@ function sermEdit(s){var isNew=!s;s=s||{dt:today()};
  SL.tool=DTOOL;
  var addB=el('button','btn chip','＋ '+t('addLn'));addB.type='button';addB.style.margin='8px 6px 0 0';addB.onclick=function(){var nb={id:uid(),t:'',a:{}};var at=selId&&idx(selId)>-1?idx(selId)+1:blocks.length;blocks.splice(at,0,nb);selId=nb.id;editId=nb.id;caretPos=0;draw()};B.appendChild(addB);
  var spB=el('button','btn chip','⤓ More space');spB.type='button';spB.style.marginTop='8px';spB.onclick=function(){s.xp=(s.xp||0)+1;fitPaper();touch()};B.appendChild(spB);
+ /* Add photos to the sermon page: camera capture or photo library. Images are
+    stored in IndexedDB and referenced by the sermon layer, so they persist. */
+ var photoRow=el('div','row');photoRow.style.cssText='margin:10px 0 4px;flex-wrap:wrap';
+ var camIn=document.createElement('input');camIn.type='file';camIn.accept='image/*';camIn.setAttribute('capture','environment');camIn.hidden=true;B.appendChild(camIn);
+ var galIn=document.createElement('input');galIn.type='file';galIn.accept='image/*';galIn.multiple=true;galIn.hidden=true;B.appendChild(galIn);
+ function addSermonPhoto(file){if(!file||!/^image\//i.test(file.type||'')){toast('⚠️ Please choose an image');return}shrink(file).then(function(blob){var id='p'+uid().replace(/[^a-z0-9]/gi,'');return pput(id,blob).then(function(){SL.add({t:'p',s:id,sc:1,f:0,tp:1});touch();toast('📷 Photo added — drag it into place and resize it')})}).catch(function(){toast('⚠️ Could not add that photo. Try another image.')})}
+ camIn.onchange=function(){var f=camIn.files&&camIn.files[0];camIn.value='';if(f)addSermonPhoto(f)};
+ galIn.onchange=function(){var fs=Array.prototype.slice.call(galIn.files||[]);galIn.value='';fs.forEach(addSermonPhoto)};
+ var camB=el('button','btn chip','📷 Take photo');camB.type='button';camB.onclick=function(){camIn.click()};
+ var galB=el('button','btn chip','🖼️ Choose from gallery');galB.type='button';galB.onclick=function(){galIn.click()};
+ photoRow.appendChild(camB);photoRow.appendChild(galB);B.appendChild(photoRow);
+ B.appendChild(el('div','mut','Photos are placed on the notes page. Tap Stickers & washi to move, resize, rotate, or frame them.'));
  /* ---- toolbar ---- */
  var tbx=el('div','tb stb off'),pop=el('div','tbpop');pop.hidden=true;tbx.appendChild(pop);
  function tbBtn(ic,lb,fn){var x=document.createElement('button');x.type='button';x.innerHTML='<b>'+ic+'</b><span>'+esc(lb)+'</span>';x.onmousedown=pd;x.onclick=fn;tbx.appendChild(x);return x}
@@ -1520,6 +1532,22 @@ function pathD(P){if(!P.length)return '';if(P.length===1)return 'M'+P[0][0].toFi
  var d='M'+P[0][0].toFixed(1)+' '+P[0][1].toFixed(1);if(P.length===2)return d+'L'+P[1][0].toFixed(1)+' '+P[1][1].toFixed(1);
  for(var i=1;i<P.length-1;i++){var mx=(P[i][0]+P[i+1][0])/2,my=(P[i][1]+P[i+1][1])/2;d+='Q'+P[i][0].toFixed(1)+' '+P[i][1].toFixed(1)+' '+mx.toFixed(1)+' '+my.toFixed(1)}
  return d+'L'+P[P.length-1][0].toFixed(1)+' '+P[P.length-1][1].toFixed(1)}
+/* ---------- v44 photo viewer/editor for Bible + Sermon Notes ---------- */
+function showLayerPhoto(it,L){
+ var u=null;photoURL(it.s).then(function(url){u=url}).catch(function(){toast('⚠️ Photo could not be opened')});
+ modal('📷 Photo',function(B){
+  var wrap=el('div');wrap.style.cssText='max-height:72vh;overflow:auto;text-align:center;border-radius:14px;background:var(--card);padding:8px';
+  var im=new Image();im.alt='Journal photo';im.style.cssText='display:block;max-width:100%;max-height:68vh;width:auto;height:auto;object-fit:contain;margin:auto;touch-action:pan-x pan-y';
+  photoURL(it.s).then(function(url){im.src=url}).catch(function(){});wrap.appendChild(im);B.appendChild(wrap);
+  B.appendChild(el('div','hint9','Tap View to see the photo larger. Pinch to zoom where supported. Choose Edit to move, resize, or rotate it on your page.'));
+  var row=el('div','row');row.style.cssText='flex-wrap:wrap;gap:8px;margin-top:12px';
+  var view=el('button','btn pri','🔍 View / Enlarge');view.type='button';view.onclick=function(){wrap.style.maxHeight='84vh';im.style.maxHeight='80vh';im.style.maxWidth='100%';im.style.width='auto';im.style.transform='scale(1.15)';im.style.transformOrigin='center';wrap.scrollIntoView({block:'center',behavior:'smooth'})};row.appendChild(view);
+  var edit=el('button','btn chip','✏️ Edit on page');edit.type='button';edit.onclick=function(){$('mod').hidden=true;dpOpen(L,'deco');L.select(it.id);toast('Drag to move; use ⤡ to resize and ⟳ to rotate')};row.appendChild(edit);
+  var rep=el('button','btn chip','🔄 Replace photo');rep.type='button';rep.onclick=function(){var inp=document.createElement('input');inp.type='file';inp.accept='image/*';inp.setAttribute('capture','environment');inp.onchange=function(){var f=inp.files&&inp.files[0];if(!f)return;shrink(f).then(function(blob){var id='p'+uid().replace(/[^a-z0-9]/gi,'');return pput(id,blob).then(function(){var old=it.s;L.patch(it.id,function(o){o.s=id;o.ar=null});pdel(old);delete PURL[old];$('mod').hidden=true;toast('📷 Photo replaced')})}).catch(function(){toast('⚠️ Could not replace photo')})};inp.click()};row.appendChild(rep);
+  B.appendChild(row);
+ });
+}
+
 /* ---------- the layer engine: items (stickers, tape, photos, text) + freehand strokes ----------
    Everything is anchored to a verse/line so it stays in place when the text re-flows. */
 function mkLayer(cfg){
@@ -1612,6 +1640,7 @@ function mkLayer(cfg){
   var g=G;G=null;var it=g.it,e=g.e;
   if(g.kind==='del'){var r=e.querySelector('.hd9.del');if(r){var b=r.getBoundingClientRect();if(ev.clientX>=b.left-6&&ev.clientX<=b.right+6&&ev.clientY>=b.top-6&&ev.clientY<=b.bottom+6)L.del(g.id)}return}
   if(!g.moved){ /* a tap */
+   if(it.t==='p'){showLayerPhoto(it,L);return}
    var now=Date.now();if((it.t==='n'||it.t==='l')&&lastTap.id===g.id&&now-lastTap.t<420){lastTap={id:'',t:0};cfg.onEdit&&cfg.onEdit(it);return}lastTap={id:g.id,t:now};return}
   if(g.kind==='move'){var A=anchors(),a=pick(A,g.cx,g.cy);it.a=a.id;it.fx=+((g.cx-a.l)/a.w).toFixed(4);it.dy=+(g.cy-a.t).toFixed(1);e._cx=g.cx;e._cy=g.cy}
   var j=snapJSON();var before=JSON.parse(g.snap),after=JSON.parse(j);var same=JSON.stringify(before)===JSON.stringify(after);
@@ -1923,7 +1952,10 @@ function prToday(){var due=D.prl.filter(prDue),L=$('prTodayL');$('prToday').hidd
 function remAt(d){var p=(D.rem.t||'07:00').split(':'),x=new Date(d.getFullYear(),d.getMonth(),d.getDate(),+p[0]||0,+p[1]||0,0,0);return x}
 function remVerse(d){var s=dstr(d).split('-').join(''),k=CUR[(+s*7)%CUR.length];return{k:k,ref:refK(k),tx:vtK(k)||''}}
 function pad2(n){return('0'+n).slice(-2)}
-function icsStamp(d){return d.getFullYear()+pad2(d.getMonth()+1)+pad2(d.getDate())+'T'+pad2(d.getHours())+pad2(d.getMinutes())+'00'}
+/* Emit UTC timestamps converted from the selected local wall-clock time.
+   This prevents calendar apps from interpreting a floating local time in a
+   different timezone during .ics import. */
+function icsStamp(d){return d.getUTCFullYear()+pad2(d.getUTCMonth()+1)+pad2(d.getUTCDate())+'T'+pad2(d.getUTCHours())+pad2(d.getUTCMinutes())+pad2(d.getUTCSeconds())+'Z'}
 function icsEsc(s){return String(s).replace(/\\/g,'\\\\').replace(/;/g,'\\;').replace(/,/g,'\\,').replace(/\r?\n/g,'\\n')}
 function u8len(cp){return cp<128?1:cp<2048?2:cp<65536?3:4}
 function icsFold(l){var out=[],cur='',n=0;Array.from(l).forEach(function(c){var b=u8len(c.codePointAt(0));if(n+b>74){out.push(cur);cur=' '+c;n=1+b}else{cur+=c;n+=b}});out.push(cur);return out.join('\r\n')}
@@ -1959,11 +1991,11 @@ function remModal(){
   B.appendChild(el('div','lbl','Reminder time'));var tm=fld(B,'',D.rem.t||'07:00');tm.type='time';tm.style.maxWidth='170px';
   tm.onchange=function(){if(/^\d\d:\d\d$/.test(tm.value)){D.rem.t=tm.value;save();remSchedule();remCardUpdate();stNote()}};
   B.appendChild(el('div','lbl','1 · Reminder on my phone (works even when the app is closed)'));
-  B.appendChild(el('div','mut','Adds the next 60 days of your verse of the day to your phone calendar, each with an alert and the verse itself. Phones cannot ring from an app that is closed, so the calendar is the reliable way.'));
+  B.appendChild(el('div','mut','Adds the next 60 days of your verse of the day to your phone calendar, each with an alert and the verse itself. The file uses your selected local reminder time. If you already imported an older set, delete those old 📖 events first, then import the newly downloaded file; changing the time here cannot edit events already saved in your phone calendar.'));
   var cb=el('button','btn pri','📅 Add to my calendar');cb.type='button';cb.style.cssText='width:100%;margin-top:10px';var st=el('div','mut remst');
   function stNote(){st.textContent=D.rem.cal?'✅ Added on '+nice(D.rem.cal)+', covers until '+nice(D.rem.until)+'. If you change the time, tap again. The same days will update instead of doubling.':''}
   cb.onclick=function(){if(/^\d\d:\d\d$/.test(tm.value)){D.rem.t=tm.value;save()}if(remCalendar()){stNote();hint.hidden=false}};B.appendChild(cb);B.appendChild(st);
-  var hint=el('div','mut remhint','If nothing opens: open the downloaded “Daily-Verse-Reminder.ics” file (in Downloads or Files) and tap “Add All” or “Import”. To remove them later, delete the “📖” events from your calendar.');hint.hidden=true;B.appendChild(hint);stNote();
+  var hint=el('div','mut remhint','If nothing opens: open the downloaded “Daily-Verse-Reminder.ics” file (in Downloads or Files) and tap “Add All” or “Import”. To change an already imported schedule, delete the previous “📖” events from your calendar first, then tap Add to my calendar again and import the new file.');hint.hidden=true;B.appendChild(hint);stNote();
   B.appendChild(el('div','lbl','2 · Reminder inside the app'));
   B.appendChild(el('div','mut','Shows a reminder card on Home after your time until you read, and a pop-up if the app is open. Works only while the app is open or in the background.'));
   var sw=el('button','btn chip','');sw.type='button';
