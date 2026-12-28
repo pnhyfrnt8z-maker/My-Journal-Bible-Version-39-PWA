@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_NAME = 'journal-bible-v39';
+const CACHE_NAME = 'journal-bible-v40';
 const APP_SHELL = [
   new URL('./index.html', self.registration.scope).href,
   new URL('./manifest.webmanifest', self.registration.scope).href,
